@@ -62,12 +62,12 @@ export async function runSearch(): Promise<{
   }
 
   const settings = getSettings();
-  if (!settings.qantasUsername || !settings.qantasPassword) {
+  if (!settings.qantasFFNumber || !settings.qantasLastName || !settings.qantasPin) {
     return {
       success: false,
       searchId: '',
       newAvailabilityCount: 0,
-      error: 'Qantas credentials not configured',
+      error: 'Qantas credentials not configured (need FF number, last name, and PIN)',
     };
   }
 
