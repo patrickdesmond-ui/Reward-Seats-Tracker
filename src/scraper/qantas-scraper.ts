@@ -6,6 +6,7 @@ import { generateAvailabilityHash } from '../diff/detector';
 import { getSettings } from '../database/db';
 
 const QANTAS_BASE_URL = 'https://www.qantas.com';
+const QANTAS_FF_LOGIN_URL = `${QANTAS_BASE_URL}/au/en/frequent-flyer/login.html`;
 const QANTAS_MULTI_CITY_URL = `${QANTAS_BASE_URL}/au/en/book-a-trip/flights/multi-city.html`;
 const QANTAS_REWARD_SEARCH_URL = `${QANTAS_BASE_URL}/au/en/book-a-trip/flights.html`;
 
@@ -138,10 +139,10 @@ export class QantasScraper {
     }
 
     try {
-      // Navigate to multi-city booking page which has a clear login link for rewards
-      console.log('Navigating to Qantas multi-city booking page...');
-      await this.page!.goto(QANTAS_MULTI_CITY_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
-      await this.humanDelay();
+      // Navigate directly to Qantas Frequent Flyer login page
+      console.log('Navigating to Qantas FF login page...');
+      await this.page!.goto(QANTAS_FF_LOGIN_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await this.humanDelay(2000, 3000);
 
       // Accept cookies if prompted
       try {
@@ -154,51 +155,45 @@ export class QantasScraper {
         // Cookie banner not present, continue
       }
 
-      // Click "Log in to book with rewards" or similar link
-      // Use more specific selectors to avoid matching hidden menu items
-      console.log('Looking for rewards login link...');
-      const rewardsLoginLink = this.page!.locator('a:visible:has-text("Log in to book with rewards"), a:visible:has-text("Log in to book Classic"), a:visible:has-text("book with points"), a:visible:has-text("Use points")').first();
-
-      // If not found, try looking in the booking form area specifically
-      if (!await rewardsLoginLink.isVisible({ timeout: 5000 }).catch(() => false)) {
-        console.log('Trying alternative selectors...');
-        const altLink = this.page!.locator('.flight-search a:has-text("Log in"), .booking-widget a:has-text("Log in"), form a:has-text("Log in"), [class*="booking"] a:has-text("rewards"), [class*="search"] a:has-text("rewards")').first();
-        await altLink.waitFor({ timeout: 10000 });
-        await altLink.click();
-      } else {
-        await rewardsLoginLink.click();
-      }
-      await this.humanDelay(2000, 3000);
-
-      // Wait for login form to appear
+      // Wait for login form to appear - it may redirect to accounts.qantas.com
       console.log('Waiting for login form...');
-      // Try multiple possible selectors for the FF number input
-      await this.page!.waitForSelector('input[id*="ffn"], input[id*="member"], input[name*="member"], input[placeholder*="Frequent Flyer" i], input[placeholder*="membership" i]', { timeout: 20000 });
+      // The login form should have inputs for FF number, last name, and PIN
+      await this.page!.waitForSelector('input[type="text"], input[type="number"], input[id*="member"], input[name*="member"]', { timeout: 20000 });
 
-      // Enter FF Number
+      // Take a screenshot to help debug
+      await this.takeScreenshot('login-form');
+
+      // Find all text/number inputs and password input on the page
+      const allInputs = await this.page!.locator('input:visible').all();
+      console.log(`Found ${allInputs.length} visible inputs on login page`);
+
+      // Enter FF Number - usually the first text/number input
       console.log('Entering FF number...');
-      const ffInput = this.page!.locator('input[id*="ffn"], input[id*="member"], input[name*="member"], input[placeholder*="Frequent Flyer" i], input[placeholder*="membership" i]').first();
+      const ffInput = this.page!.locator('input[type="text"]:visible, input[type="number"]:visible, input[id*="member"]:visible, input[id*="ffn"]:visible').first();
       await ffInput.click();
       await ffInput.fill(settings.qantasFFNumber);
       await this.humanDelay(500, 1000);
 
-      // Enter Last Name
+      // Enter Last Name - usually the second text input
       console.log('Entering last name...');
-      const lastNameInput = this.page!.locator('input[id*="lastName"], input[id*="surname"], input[name*="lastName"], input[name*="surname"], input[placeholder*="Last name" i], input[placeholder*="Surname" i]').first();
+      const lastNameInput = this.page!.locator('input[type="text"]:visible, input[id*="lastName"]:visible, input[id*="surname"]:visible').nth(1);
       await lastNameInput.click();
       await lastNameInput.fill(settings.qantasLastName);
       await this.humanDelay(500, 1000);
 
-      // Enter PIN
+      // Enter PIN - the password field
       console.log('Entering PIN...');
-      const pinInput = this.page!.locator('input[type="password"], input[id*="pin"], input[name*="pin"], input[placeholder*="PIN" i]').first();
+      const pinInput = this.page!.locator('input[type="password"]:visible').first();
       await pinInput.click();
       await pinInput.fill(settings.qantasPin);
       await this.humanDelay(500, 1000);
 
+      // Take screenshot after filling
+      await this.takeScreenshot('login-filled');
+
       // Submit login
       console.log('Submitting login...');
-      const submitButton = this.page!.locator('button[type="submit"], button:has-text("Log in"), button:has-text("Sign in"), button:has-text("Continue")').first();
+      const submitButton = this.page!.locator('button[type="submit"]:visible, button:has-text("Log in"):visible, button:has-text("Sign in"):visible, button:has-text("Continue"):visible').first();
       await submitButton.click();
 
       // Wait for login to complete - look for redirect or logged-in indicators
