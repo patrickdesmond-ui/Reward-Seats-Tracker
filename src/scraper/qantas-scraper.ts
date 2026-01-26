@@ -141,12 +141,12 @@ export class QantasScraper {
     try {
       // Navigate directly to Qantas Frequent Flyer login page
       console.log('Navigating to Qantas FF login page...');
-      await this.page!.goto(QANTAS_FF_LOGIN_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await this.page!.goto(QANTAS_FF_LOGIN_URL, { waitUntil: 'load', timeout: 60000 });
+      await this.humanDelay(3000, 5000);
 
-      // Wait for redirect to accounts.qantas.com
-      console.log('Waiting for login page to load...');
-      await this.page!.waitForURL(/accounts\.qantas\.com/, { timeout: 30000 });
-      await this.humanDelay(2000, 3000);
+      // Take a screenshot to see what we have
+      await this.takeScreenshot('after-navigation');
+      console.log('Current URL:', this.page!.url());
 
       // Accept cookies if prompted
       try {
@@ -159,13 +159,9 @@ export class QantasScraper {
         // Cookie banner not present, continue
       }
 
-      // Take a screenshot to see what we have
-      await this.takeScreenshot('login-page');
-      console.log('Current URL:', this.page!.url());
-
       // Wait for the login form - look for password field which is unique to login
       console.log('Waiting for login form...');
-      await this.page!.waitForSelector('input[type="password"]', { timeout: 20000 });
+      await this.page!.waitForSelector('input[type="password"]', { timeout: 30000 });
 
       // Take a screenshot to help debug
       await this.takeScreenshot('login-form');
