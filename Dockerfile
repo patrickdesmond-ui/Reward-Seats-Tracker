@@ -4,6 +4,12 @@ FROM mcr.microsoft.com/playwright:v1.58.0-noble
 # Set working directory
 WORKDIR /app
 
+# Install build tools needed for better-sqlite3 native compilation
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    python3 \
+    && rm -rf /var/lib/apt/lists/*
+
 # Copy package files
 COPY package*.json ./
 
