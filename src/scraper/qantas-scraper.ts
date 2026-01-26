@@ -138,7 +138,7 @@ export class QantasScraper {
 
     try {
       console.log('Navigating to Qantas homepage...');
-      await this.page!.goto(QANTAS_LOGIN_URL, { waitUntil: 'networkidle', timeout: 60000 });
+      await this.page!.goto(QANTAS_LOGIN_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
       await this.humanDelay();
 
       // Accept cookies if prompted
@@ -235,7 +235,7 @@ export class QantasScraper {
       console.log(`Searching ${route.origin} → ${route.destination} for ${searchDate}...`);
 
       // Navigate to reward booking page
-      await this.page.goto(QANTAS_REWARD_SEARCH_URL, { waitUntil: 'networkidle', timeout: 60000 });
+      await this.page.goto(QANTAS_REWARD_SEARCH_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
       await this.humanDelay();
 
       // Select "Use points" / Classic Reward option
