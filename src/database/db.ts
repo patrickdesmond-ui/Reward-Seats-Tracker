@@ -91,14 +91,16 @@ export function initDatabase(): Database.Database {
 
   // Insert default settings if not exists
   const defaultSettings = [
-    ['qantas_username', ''],
-    ['qantas_password', ''],
+    ['qantas_ff_number', ''],
+    ['qantas_last_name', ''],
+    ['qantas_pin', ''],
     ['email_enabled', 'true'],
     ['email_to', ''],
     ['smtp_host', 'smtp.gmail.com'],
     ['smtp_port', '587'],
     ['smtp_user', ''],
     ['smtp_pass', ''],
+    ['resend_api_key', ''],
     ['schedule_enabled', 'true'],
     ['schedule_interval_hours', '8'],
     ['headless_mode', 'true'],
@@ -408,14 +410,16 @@ export function getSettings(): Settings {
   const map = new Map(rows.map(r => [r.key, r.value]));
 
   return {
-    qantasUsername: map.get('qantas_username') || '',
-    qantasPassword: map.get('qantas_password') || '',
+    qantasFFNumber: map.get('qantas_ff_number') || '',
+    qantasLastName: map.get('qantas_last_name') || '',
+    qantasPin: map.get('qantas_pin') || '',
     emailEnabled: map.get('email_enabled') !== 'false',
     emailTo: map.get('email_to') || '',
     smtpHost: map.get('smtp_host') || 'smtp.gmail.com',
     smtpPort: parseInt(map.get('smtp_port') || '587'),
     smtpUser: map.get('smtp_user') || '',
     smtpPass: map.get('smtp_pass') || '',
+    resendApiKey: map.get('resend_api_key') || '',
     scheduleEnabled: map.get('schedule_enabled') !== 'false',
     scheduleIntervalHours: parseInt(map.get('schedule_interval_hours') || '8'),
     headlessMode: map.get('headless_mode') !== 'false',
@@ -429,14 +433,16 @@ export function updateSettings(updates: Partial<Settings>): void {
   const stmt = db.prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)');
 
   const keyMap: Record<string, string> = {
-    qantasUsername: 'qantas_username',
-    qantasPassword: 'qantas_password',
+    qantasFFNumber: 'qantas_ff_number',
+    qantasLastName: 'qantas_last_name',
+    qantasPin: 'qantas_pin',
     emailEnabled: 'email_enabled',
     emailTo: 'email_to',
     smtpHost: 'smtp_host',
     smtpPort: 'smtp_port',
     smtpUser: 'smtp_user',
     smtpPass: 'smtp_pass',
+    resendApiKey: 'resend_api_key',
     scheduleEnabled: 'schedule_enabled',
     scheduleIntervalHours: 'schedule_interval_hours',
     headlessMode: 'headless_mode',

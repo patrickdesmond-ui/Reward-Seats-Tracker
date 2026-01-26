@@ -139,13 +139,18 @@
             <p class="settings-description">Enter your Qantas Frequent Flyer credentials to search for Platinum-only availability.</p>
 
             <div class="form-group">
-              <label for="qantas-username">Frequent Flyer Number</label>
-              <input type="text" id="qantas-username" name="qantasUsername" placeholder="e.g., 12345678">
+              <label for="qantas-ff-number">Frequent Flyer Number</label>
+              <input type="text" id="qantas-ff-number" name="qantasFFNumber" placeholder="e.g., 12345678">
             </div>
 
             <div class="form-group">
-              <label for="qantas-password">Password</label>
-              <input type="password" id="qantas-password" name="qantasPassword" placeholder="Your Qantas password">
+              <label for="qantas-last-name">Last Name</label>
+              <input type="text" id="qantas-last-name" name="qantasLastName" placeholder="Your last name">
+            </div>
+
+            <div class="form-group">
+              <label for="qantas-pin">PIN (4-6 digits)</label>
+              <input type="password" id="qantas-pin" name="qantasPin" placeholder="Your Qantas PIN" maxlength="6">
             </div>
 
             <button type="button" id="test-login-btn" class="btn btn-secondary">Test Login</button>
@@ -155,7 +160,7 @@
           <!-- Email Notifications -->
           <div class="card settings-section">
             <h3>Email Notifications</h3>
-            <p class="settings-description">Configure email alerts for new reward seat availability.</p>
+            <p class="settings-description">Configure email alerts for new reward seat availability. Use either Resend (recommended) or SMTP.</p>
 
             <div class="form-group checkbox-group">
               <input type="checkbox" id="email-enabled" name="emailEnabled" checked>
@@ -166,6 +171,17 @@
               <label for="email-to">Send alerts to</label>
               <input type="email" id="email-to" name="emailTo" placeholder="your-email@example.com">
             </div>
+
+            <h4 style="margin-top: 1.5rem; margin-bottom: 0.5rem;">Option 1: Resend (Recommended)</h4>
+            <p class="settings-description">Free and easy - get an API key from <a href="https://resend.com" target="_blank">resend.com</a></p>
+
+            <div class="form-group">
+              <label for="resend-api-key">Resend API Key</label>
+              <input type="password" id="resend-api-key" name="resendApiKey" placeholder="re_xxxxxxxxx">
+            </div>
+
+            <h4 style="margin-top: 1.5rem; margin-bottom: 0.5rem;">Option 2: SMTP</h4>
+            <p class="settings-description">For Gmail, Outlook, or other email providers</p>
 
             <div class="form-group">
               <label for="smtp-host">SMTP Host</label>

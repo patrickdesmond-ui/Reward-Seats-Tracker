@@ -23,28 +23,83 @@ function createTransporter(settings: Settings) {
 }
 
 /**
+ * Check if Resend is configured and should be used.
+ */
+function shouldUseResend(settings: Settings): boolean {
+  return !!settings.resendApiKey && settings.resendApiKey !== '********';
+}
+
+/**
+ * Check if SMTP is configured.
+ */
+function isSmtpConfigured(settings: Settings): boolean {
+  return !!(settings.smtpHost && settings.smtpUser && settings.smtpPass);
+}
+
+/**
+ * Send email using Resend API.
+ */
+async function sendViaResend(
+  settings: Settings,
+  to: string,
+  subject: string,
+  text: string,
+  html: string
+): Promise<EmailResult> {
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${settings.resendApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: 'Reward Seat Tracker <onboarding@resend.dev>',
+        to: [to],
+        subject,
+        text,
+        html,
+      }),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      const errorMessage = (errorData as any).message || `HTTP ${response.status}`;
+      return { success: false, error: `Resend API error: ${errorMessage}` };
+    }
+
+    return { success: true };
+  } catch (error: any) {
+    return { success: false, error: `Resend error: ${error.message}` };
+  }
+}
+
+/**
  * Send a test email to verify settings are correct.
  */
 export async function sendTestEmail(settings: Settings): Promise<EmailResult> {
-  if (!settings.emailTo || !settings.smtpUser || !settings.smtpPass) {
-    return { success: false, error: 'Email settings incomplete' };
+  if (!settings.emailTo) {
+    return { success: false, error: 'Email recipient not configured' };
   }
 
-  try {
-    const transporter = createTransporter(settings);
+  // Check if at least one email method is configured
+  const useResend = shouldUseResend(settings);
+  const smtpConfigured = isSmtpConfigured(settings);
 
-    await transporter.sendMail({
-      from: settings.smtpUser,
-      to: settings.emailTo,
-      subject: 'Reward Seat Tracker - Test Email',
-      text: `This is a test email from your Reward Seat Tracker.
+  if (!useResend && !smtpConfigured) {
+    return { success: false, error: 'Email settings incomplete - configure either Resend API key or SMTP settings' };
+  }
+
+  const subject = 'Reward Seat Tracker - Test Email';
+  const text = `This is a test email from your Reward Seat Tracker.
 
 If you received this, your email notifications are configured correctly!
 
+Email sent via: ${useResend ? 'Resend' : 'SMTP'}
+
 ---
-Reward Seat Tracker
-http://localhost:3000`,
-      html: `
+Reward Seat Tracker`;
+  const html = `
 <!DOCTYPE html>
 <html>
 <head>
@@ -64,15 +119,30 @@ http://localhost:3000`,
     <div class="content">
       <p>This is a test email from your Reward Seat Tracker.</p>
       <p><strong>If you received this, your email notifications are configured correctly!</strong></p>
+      <p style="color: #666; font-size: 14px;">Email sent via: ${useResend ? 'Resend' : 'SMTP'}</p>
     </div>
     <div class="footer">
-      <a href="http://localhost:3000">Open Reward Seat Tracker</a>
+      Reward Seat Tracker
     </div>
   </div>
 </body>
-</html>`,
-    });
+</html>`;
 
+  // Use Resend if configured, otherwise use SMTP
+  if (useResend) {
+    return sendViaResend(settings, settings.emailTo, subject, text, html);
+  }
+
+  // Use SMTP
+  try {
+    const transporter = createTransporter(settings);
+    await transporter.sendMail({
+      from: settings.smtpUser,
+      to: settings.emailTo,
+      subject,
+      text,
+      html,
+    });
     return { success: true };
   } catch (error: any) {
     return { success: false, error: error.message || 'Failed to send email' };
@@ -91,8 +161,16 @@ export async function sendAvailabilityNotification(
     return { success: true }; // Silently skip if disabled
   }
 
-  if (!settings.emailTo || !settings.smtpUser || !settings.smtpPass) {
-    return { success: false, error: 'Email settings incomplete' };
+  if (!settings.emailTo) {
+    return { success: false, error: 'Email recipient not configured' };
+  }
+
+  // Check if at least one email method is configured
+  const useResend = shouldUseResend(settings);
+  const smtpConfigured = isSmtpConfigured(settings);
+
+  if (!useResend && !smtpConfigured) {
+    return { success: false, error: 'Email settings incomplete - configure either Resend API key or SMTP settings' };
   }
 
   // Filter out changes we've already notified about
@@ -115,7 +193,10 @@ export async function sendAvailabilityNotification(
   }
 
   try {
-    const transporter = createTransporter(settings);
+    let transporter: nodemailer.Transporter | null = null;
+    if (!useResend) {
+      transporter = createTransporter(settings);
+    }
 
     // Send one email per route with new availability
     for (const [routeId, routeChanges] of changesByRoute) {
@@ -125,13 +206,23 @@ export async function sendAvailabilityNotification(
       const textContent = formatTextEmail(route, routeChanges);
       const htmlContent = formatHtmlEmail(route, routeChanges);
 
-      await transporter.sendMail({
-        from: settings.smtpUser,
-        to: settings.emailTo,
-        subject,
-        text: textContent,
-        html: htmlContent,
-      });
+      let result: EmailResult;
+      if (useResend) {
+        result = await sendViaResend(settings, settings.emailTo, subject, textContent, htmlContent);
+      } else {
+        await transporter!.sendMail({
+          from: settings.smtpUser,
+          to: settings.emailTo,
+          subject,
+          text: textContent,
+          html: htmlContent,
+        });
+        result = { success: true };
+      }
+
+      if (!result.success) {
+        return result;
+      }
 
       // Mark notifications as sent
       for (const change of routeChanges) {
