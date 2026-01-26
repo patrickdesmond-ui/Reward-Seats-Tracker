@@ -155,10 +155,19 @@ export class QantasScraper {
       }
 
       // Click "Log in to book with rewards" or similar link
+      // Use more specific selectors to avoid matching hidden menu items
       console.log('Looking for rewards login link...');
-      const rewardsLoginLink = this.page!.locator('a:has-text("Log in to book with rewards"), a:has-text("Log in to book Classic"), button:has-text("Log in to book"), a:has-text("rewards")').first();
-      await rewardsLoginLink.waitFor({ timeout: 15000 });
-      await rewardsLoginLink.click();
+      const rewardsLoginLink = this.page!.locator('a:visible:has-text("Log in to book with rewards"), a:visible:has-text("Log in to book Classic"), a:visible:has-text("book with points"), a:visible:has-text("Use points")').first();
+
+      // If not found, try looking in the booking form area specifically
+      if (!await rewardsLoginLink.isVisible({ timeout: 5000 }).catch(() => false)) {
+        console.log('Trying alternative selectors...');
+        const altLink = this.page!.locator('.flight-search a:has-text("Log in"), .booking-widget a:has-text("Log in"), form a:has-text("Log in"), [class*="booking"] a:has-text("rewards"), [class*="search"] a:has-text("rewards")').first();
+        await altLink.waitFor({ timeout: 10000 });
+        await altLink.click();
+      } else {
+        await rewardsLoginLink.click();
+      }
       await this.humanDelay(2000, 3000);
 
       // Wait for login form to appear
