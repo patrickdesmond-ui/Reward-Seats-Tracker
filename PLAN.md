@@ -2,13 +2,16 @@
 
 ## Overview
 
-A personal tool to automatically monitor Qantas Classic Reward seat availability for a Platinum frequent flyer member. The tool will:
+A personal tool to automatically monitor Qantas Classic Reward seat availability for a Platinum frequent flyer member. Features a simple web interface for easy configuration.
 
-1. Log into Qantas.com with your credentials
-2. Search specified routes using the multi-city reward search
-3. Store availability snapshots in a local database
-4. Detect new availability and send notifications
-5. Run on a configurable schedule (default: every 6-12 hours)
+### What It Does
+
+1. **Web UI** at `localhost:3000` to configure routes, view results, and manage settings
+2. **Logs into Qantas.com** with your Platinum credentials (sees status-based availability)
+3. **Searches your configured routes** (2-4 queries for outbound/return trips)
+4. **Detects new availability** by comparing against previous scans
+5. **Sends email alerts** when new seats appear
+6. **Runs automatically** every 6-12 hours (configurable)
 
 ## Architecture
 
@@ -17,37 +20,38 @@ A personal tool to automatically monitor Qantas Classic Reward seat availability
 │                        Reward Seat Tracker                       │
 ├─────────────────────────────────────────────────────────────────┤
 │                                                                  │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │                      Web UI (localhost:3000)              │   │
+│  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐       │   │
+│  │  │ Route Setup │  │  Dashboard  │  │  Settings   │       │   │
+│  │  │             │  │             │  │             │       │   │
+│  │  │ - Add route │  │ - Results   │  │ - Email     │       │   │
+│  │  │ - Origin    │  │ - History   │  │ - Schedule  │       │   │
+│  │  │ - Dest      │  │ - Run now   │  │ - Qantas    │       │   │
+│  │  │ - Dates     │  │             │  │   login     │       │   │
+│  │  │ - Classes ☑ │  │             │  │             │       │   │
+│  │  └─────────────┘  └─────────────┘  └─────────────┘       │   │
+│  └──────────────────────────────────────────────────────────┘   │
+│                              │                                   │
+│                              ▼                                   │
 │  ┌──────────────┐    ┌──────────────┐    ┌──────────────┐       │
-│  │   Config     │    │   Scraper    │    │   Database   │       │
-│  │              │───▶│  (Playwright)│───▶│   (SQLite)   │       │
-│  │ - Routes     │    │              │    │              │       │
-│  │ - Credentials│    │ - Login      │    │ - Snapshots  │       │
-│  │ - Alerts     │    │ - Search     │    │ - History    │       │
-│  └──────────────┘    │ - Parse      │    └──────┬───────┘       │
-│                      └──────────────┘           │               │
-│                                                  │               │
-│                      ┌──────────────┐           │               │
-│                      │    Differ    │◀──────────┘               │
-│                      │              │                           │
-│                      │ Compare new  │                           │
-│                      │ vs previous  │                           │
-│                      └──────┬───────┘                           │
+│  │   Database   │◀───│   Backend    │───▶│   Scraper    │       │
+│  │   (SQLite)   │    │   (Express)  │    │  (Playwright)│       │
+│  │              │    │              │    │              │       │
+│  │ - Routes     │    │ - REST API   │    │ - Login      │       │
+│  │ - Results    │    │ - Scheduler  │    │ - Search     │       │
+│  │ - History    │    │ - Differ     │    │ - Parse      │       │
+│  └──────────────┘    └──────┬───────┘    └──────────────┘       │
 │                             │                                    │
 │                             ▼                                    │
 │                      ┌──────────────┐                           │
 │                      │   Notifier   │                           │
-│                      │              │                           │
-│                      │ - Email      │                           │
-│                      │ - Pushover   │                           │
-│                      │ - Telegram   │                           │
+│                      │   (Email)    │                           │
 │                      └──────────────┘                           │
 │                                                                  │
 └─────────────────────────────────────────────────────────────────┘
 
-Scheduler (cron/systemd/node-cron)
-         │
-         ▼
-    Runs every 6-12 hours
+Scheduler runs every 6-12 hours (configurable via UI)
 ```
 
 ## Project Structure
@@ -55,30 +59,37 @@ Scheduler (cron/systemd/node-cron)
 ```
 reward-seats-tracker/
 ├── src/
-│   ├── index.ts                 # Main entry point
+│   ├── server.ts                # Express server entry point
 │   ├── scraper/
 │   │   ├── qantas-scraper.ts    # Playwright automation for Qantas
 │   │   ├── login.ts             # Handle Qantas login flow
 │   │   ├── search.ts            # Perform reward searches
 │   │   └── parser.ts            # Parse search results
+│   ├── api/
+│   │   ├── routes.ts            # REST API for route management
+│   │   ├── results.ts           # REST API for search results
+│   │   └── settings.ts          # REST API for settings
 │   ├── database/
 │   │   ├── db.ts                # SQLite connection/setup
 │   │   ├── schema.ts            # Database schema
 │   │   └── queries.ts           # Database operations
+│   ├── scheduler/
+│   │   └── scheduler.ts         # Background job scheduler
 │   ├── diff/
 │   │   └── detector.ts          # Detect new availability
 │   ├── notifications/
-│   │   ├── notifier.ts          # Notification orchestrator
-│   │   ├── email.ts             # Email via SendGrid/Nodemailer
-│   │   ├── pushover.ts          # Pushover push notifications
-│   │   └── telegram.ts          # Telegram bot notifications
-│   ├── config/
-│   │   └── config.ts            # Configuration loader
+│   │   └── email.ts             # Email notifications
 │   └── types/
 │       └── index.ts             # TypeScript type definitions
-├── config/
-│   ├── config.example.yaml      # Example configuration
-│   └── routes.example.yaml      # Example route definitions
+├── web/                         # Frontend UI
+│   ├── index.html               # Main HTML page
+│   ├── css/
+│   │   └── styles.css           # Styling
+│   └── js/
+│       ├── app.js               # Main application logic
+│       ├── routes.js            # Route management UI
+│       ├── results.js           # Results display
+│       └── settings.js          # Settings UI
 ├── data/                        # SQLite database location
 ├── logs/                        # Log files
 ├── package.json
@@ -93,137 +104,177 @@ reward-seats-tracker/
 | Component | Technology | Rationale |
 |-----------|------------|-----------|
 | Language | TypeScript | Type safety, good Playwright support |
+| Backend | Express.js | Simple, well-documented REST API framework |
+| Frontend | Vanilla HTML/CSS/JS | No build step needed, simple and fast |
 | Browser Automation | Playwright | Better stealth than Puppeteer, handles modern sites well |
 | Database | SQLite | Simple, no external dependencies, portable |
-| Email | Nodemailer + SendGrid | Reliable, free tier available |
-| Push Notifications | Pushover | Simple, one-time $5, excellent reliability |
-| Scheduling | node-cron or system cron | Simple, reliable |
-| Configuration | YAML + dotenv | Readable config, secure credentials |
+| Email | Nodemailer | Reliable, works with any SMTP (Gmail, SendGrid, etc.) |
+| Scheduling | node-cron | Built-in, no external dependencies |
 
-## Configuration Design
+## Web Interface
 
-### Main Config (config/config.yaml)
+The web UI runs locally at `http://localhost:3000` and provides an easy way to manage everything.
 
-```yaml
-# Scraping settings
-scraper:
-  headless: true              # Run browser headless
-  timeout: 60000              # Page timeout in ms
-  humanDelay:
-    min: 2000                 # Min delay between actions (ms)
-    max: 5000                 # Max delay between actions (ms)
-  screenshots: true           # Save screenshots on error
+### Pages
 
-# Scheduling
-schedule:
-  enabled: true
-  intervalHours: 8            # Run every N hours
-  randomDelayMinutes: 30      # Add random delay to avoid patterns
+#### 1. Dashboard (Home)
+- Overview of active route queries
+- Last scan time and next scheduled scan
+- Recent availability alerts
+- Quick "Run Now" button to trigger immediate scan
+- Scan status indicator (running/idle)
 
-# Notifications
-notifications:
-  email:
-    enabled: true
-    to: "your-email@example.com"
-  pushover:
-    enabled: false
-    userKey: ""               # Set in .env
-  telegram:
-    enabled: false
-    chatId: ""                # Set in .env
+#### 2. Routes Page
+- List of all configured route queries (2-4 at a time)
+- Add new route form:
+  - **Name**: Friendly name (e.g., "June Trip to SF")
+  - **Origin**: Airport dropdown/autocomplete (SYD, MEL, BNE, etc.)
+  - **Destination**: Airport dropdown/autocomplete (SFO, LAX, JFK, DFW, LHR, etc.)
+  - **Date Range**: Start and end date pickers
+  - **Cabin Classes**: Checkboxes for:
+    - [ ] Economy
+    - [ ] Premium Economy
+    - [x] Business
+    - [x] First
+  - **Direct flights only**: Checkbox
+  - **Enabled**: Toggle on/off
+- Edit/Delete existing routes
+- Duplicate route (for return legs)
 
-# Alert preferences
-alerts:
-  cabinClasses:               # Which classes to alert on
-    - business
-    - first
-  directFlightsOnly: false    # Only alert on direct flights
-  minSeats: 1                 # Minimum seats to trigger alert
+#### 3. Results Page
+- Table of all found availability
+- Filters: by route, date range, cabin class, airline
+- Columns: Date, Flight, Route, Airline, Class, Stops, Duration, Points, Status (New/Seen)
+- Sort by date, points, duration
+- Mark as "interested" or "dismiss"
+
+#### 4. Settings Page
+- **Qantas Login**:
+  - Frequent Flyer number input
+  - Password input (stored securely)
+  - "Test Login" button
+- **Email Notifications**:
+  - Enable/disable toggle
+  - Email address to send alerts to
+  - SMTP settings (or use Gmail/SendGrid)
+  - "Send Test Email" button
+- **Schedule**:
+  - Interval slider (6-12 hours)
+  - Enable/disable automatic scanning
+- **Advanced**:
+  - Human delay settings
+  - Screenshot on error toggle
+
+### UI Wireframe - Routes Page
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│  Reward Seat Tracker          [Dashboard] [Routes] [Settings]   │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                  │
+│  Your Route Queries                              [+ Add Route]   │
+│  ─────────────────────────────────────────────────────────────  │
+│                                                                  │
+│  ┌─────────────────────────────────────────────────────────┐    │
+│  │ ✓ June Trip to SF                              [Edit ❙ X]│    │
+│  │   SYD → SFO  ·  Jun 1 - Jun 30, 2025                    │    │
+│  │   Business, First  ·  Any connections                    │    │
+│  └─────────────────────────────────────────────────────────┘    │
+│                                                                  │
+│  ┌─────────────────────────────────────────────────────────┐    │
+│  │ ✓ Return from LA                               [Edit ❙ X]│    │
+│  │   LAX → SYD  ·  Jun 20 - Jul 10, 2025                   │    │
+│  │   Business, First  ·  Direct only                        │    │
+│  └─────────────────────────────────────────────────────────┘    │
+│                                                                  │
+│  ┌─────────────────────────────────────────────────────────┐    │
+│  │ ○ September Europe (disabled)                  [Edit ❙ X]│    │
+│  │   SYD → LHR  ·  Sep 1 - Sep 30, 2025                    │    │
+│  │   Business  ·  Any connections                           │    │
+│  └─────────────────────────────────────────────────────────┘    │
+│                                                                  │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
-### Routes Config (config/routes.yaml)
+### UI Wireframe - Add/Edit Route Modal
 
-```yaml
-routes:
-  - name: "Sydney to San Francisco"
-    origin: SYD
-    destination: SFO
-    dateRanges:
-      - start: "2025-06-01"
-        end: "2025-06-30"
-      - start: "2025-09-01"
-        end: "2025-09-30"
-    cabinClasses:
-      - business
-      - first
-    enabled: true
-
-  - name: "Sydney to Los Angeles"
-    origin: SYD
-    destination: LAX
-    dateRanges:
-      - start: "2025-06-01"
-        end: "2025-06-30"
-    cabinClasses:
-      - business
-      - first
-    enabled: true
-
-  - name: "Sydney to New York JFK"
-    origin: SYD
-    destination: JFK
-    dateRanges:
-      - start: "2025-06-01"
-        end: "2025-06-30"
-    cabinClasses:
-      - business
-      - first
-    enabled: true
-
-  - name: "Sydney to Dallas"
-    origin: SYD
-    destination: DFW
-    dateRanges:
-      - start: "2025-06-01"
-        end: "2025-06-30"
-    cabinClasses:
-      - business
-    enabled: true
+```
+┌─────────────────────────────────────────────────────────────────┐
+│  Add New Route Query                                       [X]   │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                  │
+│  Name:  [June Trip to SF________________________]               │
+│                                                                  │
+│  From:  [SYD - Sydney ▼]        To:  [SFO - San Francisco ▼]   │
+│                                                                  │
+│  Date Range:                                                     │
+│  Start: [📅 Jun 1, 2025]        End: [📅 Jun 30, 2025]         │
+│                                                                  │
+│  Cabin Classes:                                                  │
+│  [ ] Economy          [ ] Premium Economy                        │
+│  [x] Business         [x] First                                  │
+│                                                                  │
+│  [ ] Direct flights only                                         │
+│                                                                  │
+│  [x] Enabled                                                     │
+│                                                                  │
+│                                    [Cancel]  [Save Route]        │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
-### Environment Variables (.env)
+## Configuration
+
+All configuration is managed through the web UI and stored in the SQLite database. No manual config files needed!
+
+### Environment Variables (.env) - Optional Overrides
 
 ```bash
-# Qantas Credentials (KEEP SECRET)
-QANTAS_USERNAME=your_ff_number
-QANTAS_PASSWORD=your_password
+# Optional: Override default port
+PORT=3000
 
-# SendGrid (optional)
-SENDGRID_API_KEY=your_key
-
-# Pushover (optional)
-PUSHOVER_USER_KEY=your_user_key
-PUSHOVER_APP_TOKEN=your_app_token
-
-# Telegram (optional)
-TELEGRAM_BOT_TOKEN=your_bot_token
-TELEGRAM_CHAT_ID=your_chat_id
+# Optional: For production email (otherwise configure via UI)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=your-email@gmail.com
+SMTP_PASS=your-app-password
 ```
+
+### Default Settings (configurable via UI)
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| Scan interval | 8 hours | How often to check for availability |
+| Human delay | 2-5 seconds | Random delay between actions |
+| Headless mode | On | Run browser invisibly |
+| Screenshots on error | On | Capture screen when errors occur |
 
 ## Database Schema
 
 ```sql
+-- Route queries configured by user (2-4 at a time)
+CREATE TABLE routes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,                -- Friendly name: "June Trip to SF"
+    origin TEXT NOT NULL,              -- Airport code: "SYD"
+    destination TEXT NOT NULL,         -- Airport code: "SFO"
+    date_start DATE NOT NULL,          -- Start of date range
+    date_end DATE NOT NULL,            -- End of date range
+    cabin_economy BOOLEAN DEFAULT 0,
+    cabin_premium_economy BOOLEAN DEFAULT 0,
+    cabin_business BOOLEAN DEFAULT 1,
+    cabin_first BOOLEAN DEFAULT 1,
+    direct_only BOOLEAN DEFAULT 0,     -- Only show direct flights
+    enabled BOOLEAN DEFAULT 1,         -- Can disable without deleting
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Track individual flights with availability
 CREATE TABLE availability (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-
-    -- Search context
+    route_id INTEGER REFERENCES routes(id),
     search_id TEXT NOT NULL,           -- Groups results from same search run
     searched_at DATETIME NOT NULL,
-
-    -- Route info
-    origin TEXT NOT NULL,
-    destination TEXT NOT NULL,
 
     -- Flight details
     flight_date DATE NOT NULL,
@@ -243,6 +294,7 @@ CREATE TABLE availability (
 
     -- For deduplication
     availability_hash TEXT,            -- Hash of flight details for comparison
+    is_new BOOLEAN DEFAULT 1,          -- Flag for new availability
 
     UNIQUE(search_id, flight_date, flight_numbers, cabin_class)
 );
@@ -254,6 +306,7 @@ CREATE TABLE search_runs (
     completed_at DATETIME,
     status TEXT DEFAULT 'running',     -- running, completed, failed
     routes_searched INTEGER DEFAULT 0,
+    new_availability_count INTEGER DEFAULT 0,
     error_message TEXT
 );
 
@@ -262,17 +315,40 @@ CREATE TABLE notifications_sent (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     sent_at DATETIME NOT NULL,
     availability_hash TEXT NOT NULL,
-    notification_type TEXT,            -- email, pushover, telegram
     route_name TEXT,
     flight_date DATE,
 
-    UNIQUE(availability_hash, notification_type)
+    UNIQUE(availability_hash)
 );
+
+-- App settings (key-value store)
+CREATE TABLE settings (
+    key TEXT PRIMARY KEY,
+    value TEXT,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Default settings
+INSERT INTO settings (key, value) VALUES
+    ('qantas_username', ''),
+    ('qantas_password_encrypted', ''),
+    ('email_enabled', 'true'),
+    ('email_to', ''),
+    ('smtp_host', 'smtp.gmail.com'),
+    ('smtp_port', '587'),
+    ('smtp_user', ''),
+    ('smtp_pass_encrypted', ''),
+    ('schedule_enabled', 'true'),
+    ('schedule_interval_hours', '8'),
+    ('headless_mode', 'true'),
+    ('human_delay_min', '2000'),
+    ('human_delay_max', '5000');
 
 -- Indexes for common queries
 CREATE INDEX idx_availability_date ON availability(flight_date);
-CREATE INDEX idx_availability_route ON availability(origin, destination);
+CREATE INDEX idx_availability_route ON availability(route_id);
 CREATE INDEX idx_availability_hash ON availability(availability_hash);
+CREATE INDEX idx_availability_new ON availability(is_new);
 CREATE INDEX idx_notifications_hash ON notifications_sent(availability_hash);
 ```
 
@@ -380,65 +456,91 @@ function detectChanges(
 }
 ```
 
-## Notification Format
-
-### Email Example
+## Email Notification Format
 
 ```
-Subject: 🎫 New Business Class: SYD → SFO on Jun 15
+Subject: New Reward Seats Found: SYD → SFO
 
-New reward seat availability detected!
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Route: Sydney (SYD) → San Francisco (SFO)
-Date: Sunday, June 15, 2025
-Flight: QF73
-Departure: 11:50 AM → Arrival: 8:30 AM (same day)
-Duration: 13h 40m
-Class: Business
-Airline: Qantas
+  NEW BUSINESS CLASS AVAILABILITY
 
-Points: 144,600 + $198.50 taxes
+  Route:     Sydney (SYD) → San Francisco (SFO)
+  Query:     "June Trip to SF"
 
-⚠️ Book quickly - reward seats can disappear fast!
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Login to book: https://www.qantas.com/au/en/book-a-trip/flights.html
+  ✈ Sun, June 15, 2025
+    QF73 - Qantas
+    Departs 11:50 AM → Arrives 8:30 AM (same day)
+    Duration: 13h 40m · Direct flight
+    Business Class
+    144,600 points + $198.50 taxes
 
----
-This is an automated alert from your Reward Seat Tracker.
-```
+  ✈ Mon, June 16, 2025
+    AA73 / QF8420 - American Airlines
+    Departs 9:00 PM → Arrives 6:45 PM (+1 day)
+    Duration: 18h 45m · 1 stop (LAX)
+    Business Class
+    144,600 points + $245.00 taxes
 
-### Push Notification Example
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-```
-Title: ✈️ Business SYD→SFO Jun 15
+  Book now: https://www.qantas.com/au/en/book-a-trip/flights.html
 
-Body: QF73 - Qantas direct flight available!
-144,600 pts + $198 taxes
+  ⚠️  Reward seats can disappear quickly!
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+This alert was sent by your Reward Seat Tracker.
+View all results: http://localhost:3000/results
 ```
 
 ## Running the Tracker
 
-### Manual Run
+### Quick Start
 
 ```bash
-# Run once immediately
-npm run search
+# Install dependencies
+npm install
 
-# Run with specific routes
-npm run search -- --routes "SYD-SFO,SYD-LAX"
+# Install Playwright browsers
+npx playwright install chromium
 
-# Dry run (no notifications)
-npm run search -- --dry-run
+# Start the server (includes web UI and scheduler)
+npm start
 ```
 
-### Scheduled Run
+Then open `http://localhost:3000` in your browser.
+
+### First-Time Setup (via Web UI)
+
+1. Go to **Settings** tab
+2. Enter your Qantas Frequent Flyer number and password
+3. Click "Test Login" to verify credentials work
+4. Configure your email settings (Gmail works great with app passwords)
+5. Click "Send Test Email" to verify
+6. Go to **Routes** tab
+7. Click "+ Add Route" and configure your first search
+8. The scheduler will automatically run based on your interval setting
+
+### Manual Scan
+
+From the Dashboard, click the **"Run Now"** button to trigger an immediate scan of all enabled routes.
+
+### Running in Background (Production)
 
 ```bash
-# Start the scheduler
-npm run start
+# Using PM2 (recommended)
+npm install -g pm2
+pm2 start npm --name "reward-tracker" -- start
+pm2 save
 
-# Or use system cron (every 8 hours)
-0 */8 * * * cd /path/to/tracker && npm run search >> logs/cron.log 2>&1
+# Or using systemd (Linux)
+# See systemd service file in docs/
+
+# Or using Docker
+docker build -t reward-tracker .
+docker run -d -p 3000:3000 -v ./data:/app/data reward-tracker
 ```
 
 ### Docker (Optional)
@@ -452,7 +554,8 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-CMD ["npm", "run", "start"]
+EXPOSE 3000
+CMD ["npm", "start"]
 ```
 
 ## Security Considerations
@@ -465,17 +568,17 @@ CMD ["npm", "run", "start"]
 
 ## Limitations & Known Issues
 
-1. **2FA**: If Qantas prompts for 2FA, manual intervention required
-2. **Site changes**: Qantas UI updates may break selectors
-3. **Rate limiting**: If Qantas blocks, need to wait or use proxy
-4. **No mobile app**: Command line only (could add web UI later)
+1. **2FA**: If Qantas prompts for 2FA, manual intervention required the first time
+2. **Site changes**: Qantas UI updates may break selectors (will need maintenance)
+3. **Rate limiting**: If Qantas blocks requests, you may need to wait or reduce frequency
+4. **Local only**: Web UI only accessible on your local machine (localhost)
 5. **Single user**: Designed for personal use only
 
-## Future Enhancements (Not in Scope)
+## Future Enhancements (Not in Initial Scope)
 
-- Web dashboard to view availability trends
-- Multiple user support
+- Availability trend charts over time
+- Points price tracking/alerts
+- Mobile-responsive UI improvements
 - Proxy rotation for increased reliability
-- Browser extension to assist manual booking
-- Integration with seats.aero for hybrid approach
-- Price/points tracking over time
+- Integration with seats.aero for hybrid monitoring
+- Browser extension to speed up booking
