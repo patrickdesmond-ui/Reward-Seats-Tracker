@@ -433,8 +433,22 @@ async function saveSettings(e) {
 
 async function testLogin() {
   const statusEl = document.getElementById('login-status');
-  statusEl.textContent = 'Testing...';
+  statusEl.textContent = 'Saving & testing...';
   statusEl.className = 'status-text';
+
+  // Save settings first, then test
+  const data = {
+    qantasFFNumber: document.getElementById('qantas-ff-number').value,
+    qantasLastName: document.getElementById('qantas-last-name').value,
+    qantasPin: document.getElementById('qantas-pin').value,
+  };
+
+  const saveRes = await api('/settings', { method: 'PUT', body: data });
+  if (!saveRes.success) {
+    statusEl.textContent = 'Failed to save settings';
+    statusEl.className = 'status-text error';
+    return;
+  }
 
   const res = await api('/settings/test-login', { method: 'POST' });
   if (res.success) {
@@ -448,8 +462,26 @@ async function testLogin() {
 
 async function testEmail() {
   const statusEl = document.getElementById('email-status');
-  statusEl.textContent = 'Sending...';
+  statusEl.textContent = 'Saving & sending...';
   statusEl.className = 'status-text';
+
+  // Save email settings first, then test
+  const data = {
+    emailEnabled: document.getElementById('email-enabled').checked,
+    emailTo: document.getElementById('email-to').value,
+    resendApiKey: document.getElementById('resend-api-key').value,
+    smtpHost: document.getElementById('smtp-host').value,
+    smtpPort: parseInt(document.getElementById('smtp-port').value) || 587,
+    smtpUser: document.getElementById('smtp-user').value,
+    smtpPass: document.getElementById('smtp-pass').value,
+  };
+
+  const saveRes = await api('/settings', { method: 'PUT', body: data });
+  if (!saveRes.success) {
+    statusEl.textContent = 'Failed to save settings';
+    statusEl.className = 'status-text error';
+    return;
+  }
 
   const res = await api('/settings/test-email', { method: 'POST' });
   if (res.success) {
