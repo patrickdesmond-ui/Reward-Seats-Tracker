@@ -6,7 +6,7 @@ import { generateAvailabilityHash } from '../diff/detector';
 import { getSettings } from '../database/db';
 
 const QANTAS_BASE_URL = 'https://www.qantas.com';
-const QANTAS_LOGIN_URL = `${QANTAS_BASE_URL}/au/en.html`;
+const QANTAS_MULTI_CITY_URL = `${QANTAS_BASE_URL}/au/en/book-a-trip/flights/multi-city.html`;
 const QANTAS_REWARD_SEARCH_URL = `${QANTAS_BASE_URL}/au/en/book-a-trip/flights.html`;
 
 interface ScraperResult {
@@ -124,6 +124,7 @@ export class QantasScraper {
 
   /**
    * Log into Qantas Frequent Flyer using FF number, last name, and PIN.
+   * Uses the multi-city booking page which has a clear "Log in to book with rewards" link.
    */
   async login(): Promise<{ success: boolean; error?: string }> {
     if (!this.page) {
@@ -137,13 +138,14 @@ export class QantasScraper {
     }
 
     try {
-      console.log('Navigating to Qantas homepage...');
-      await this.page!.goto(QANTAS_LOGIN_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      // Navigate to multi-city booking page which has a clear login link for rewards
+      console.log('Navigating to Qantas multi-city booking page...');
+      await this.page!.goto(QANTAS_MULTI_CITY_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
       await this.humanDelay();
 
       // Accept cookies if prompted
       try {
-        const cookieButton = this.page!.locator('button:has-text("Accept all cookies")');
+        const cookieButton = this.page!.locator('button:has-text("Accept all cookies"), button:has-text("Accept")');
         if (await cookieButton.isVisible({ timeout: 3000 })) {
           await cookieButton.click();
           await this.humanDelay(500, 1000);
@@ -152,59 +154,66 @@ export class QantasScraper {
         // Cookie banner not present, continue
       }
 
-      // Click login button
-      console.log('Looking for login button...');
-      const loginButton = this.page!.locator('[data-testid="header-login-button"], button:has-text("Log in"), a:has-text("Log in")').first();
-      await loginButton.waitFor({ timeout: 10000 });
-      await loginButton.click();
-      await this.humanDelay();
+      // Click "Log in to book with rewards" or similar link
+      console.log('Looking for rewards login link...');
+      const rewardsLoginLink = this.page!.locator('a:has-text("Log in to book with rewards"), a:has-text("Log in to book Classic"), button:has-text("Log in to book"), a:has-text("rewards")').first();
+      await rewardsLoginLink.waitFor({ timeout: 15000 });
+      await rewardsLoginLink.click();
+      await this.humanDelay(2000, 3000);
 
-      // Wait for login form - Qantas uses FF number + last name + PIN
+      // Wait for login form to appear
       console.log('Waiting for login form...');
-      await this.page!.waitForSelector('input[name="ffNumber"], input[name="memberNumber"], input[id*="member"], input[placeholder*="member" i]', { timeout: 15000 });
+      // Try multiple possible selectors for the FF number input
+      await this.page!.waitForSelector('input[id*="ffn"], input[id*="member"], input[name*="member"], input[placeholder*="Frequent Flyer" i], input[placeholder*="membership" i]', { timeout: 20000 });
 
       // Enter FF Number
       console.log('Entering FF number...');
-      const ffInput = this.page!.locator('input[name="ffNumber"], input[name="memberNumber"], input[id*="member"], input[placeholder*="member" i]').first();
-      await ffInput.fill('');
-      await this.humanType('input[name="ffNumber"], input[name="memberNumber"], input[id*="member"], input[placeholder*="member" i]', settings.qantasFFNumber);
+      const ffInput = this.page!.locator('input[id*="ffn"], input[id*="member"], input[name*="member"], input[placeholder*="Frequent Flyer" i], input[placeholder*="membership" i]').first();
+      await ffInput.click();
+      await ffInput.fill(settings.qantasFFNumber);
       await this.humanDelay(500, 1000);
 
       // Enter Last Name
       console.log('Entering last name...');
-      const lastNameInput = this.page!.locator('input[name="lastName"], input[name="surname"], input[id*="lastName"], input[id*="surname"], input[placeholder*="last name" i], input[placeholder*="surname" i]').first();
-      await lastNameInput.fill('');
-      await this.humanType('input[name="lastName"], input[name="surname"], input[id*="lastName"], input[id*="surname"], input[placeholder*="last name" i], input[placeholder*="surname" i]', settings.qantasLastName);
+      const lastNameInput = this.page!.locator('input[id*="lastName"], input[id*="surname"], input[name*="lastName"], input[name*="surname"], input[placeholder*="Last name" i], input[placeholder*="Surname" i]').first();
+      await lastNameInput.click();
+      await lastNameInput.fill(settings.qantasLastName);
       await this.humanDelay(500, 1000);
 
       // Enter PIN
       console.log('Entering PIN...');
-      const pinInput = this.page!.locator('input[name="pin"], input[type="password"], input[id*="pin"], input[placeholder*="pin" i]').first();
-      await pinInput.fill('');
-      await this.humanType('input[name="pin"], input[type="password"], input[id*="pin"], input[placeholder*="pin" i]', settings.qantasPin);
+      const pinInput = this.page!.locator('input[type="password"], input[id*="pin"], input[name*="pin"], input[placeholder*="PIN" i]').first();
+      await pinInput.click();
+      await pinInput.fill(settings.qantasPin);
       await this.humanDelay(500, 1000);
 
       // Submit login
       console.log('Submitting login...');
-      const submitButton = this.page!.locator('button[type="submit"], button:has-text("Log in"), button:has-text("Sign in")').first();
+      const submitButton = this.page!.locator('button[type="submit"], button:has-text("Log in"), button:has-text("Sign in"), button:has-text("Continue")').first();
       await submitButton.click();
 
-      // Wait for login to complete
+      // Wait for login to complete - look for redirect or logged-in indicators
+      console.log('Waiting for login to complete...');
       await this.humanDelay(3000, 5000);
 
-      // Check if logged in by looking for member-specific elements
+      // Check if we're now on a page that indicates successful login
+      // This could be a redirect back to booking or showing points balance
       try {
-        await this.page!.waitForSelector('[data-testid="header-user-menu"], .logged-in-indicator, :has-text("My account"), :has-text("Points balance")', { timeout: 15000 });
+        // Wait for either: back on booking page, or see points/member info
+        await this.page!.waitForSelector('[data-testid="header-user-menu"], .points-balance, :has-text("Classic Flight Rewards"), :has-text("Points"), .logged-in', { timeout: 20000 });
         console.log('Login successful!');
         this.isLoggedIn = true;
         return { success: true };
       } catch {
         // Check for error messages
-        const errorElement = this.page!.locator('.error-message, .alert-error, [role="alert"], .error, .invalid-feedback').first();
+        const errorElement = this.page!.locator('.error-message, .alert-error, [role="alert"], .error, .invalid-feedback, .form-error').first();
         if (await errorElement.isVisible({ timeout: 2000 })) {
           const errorText = await errorElement.textContent();
           return { success: false, error: errorText || 'Login failed' };
         }
+
+        // Take a screenshot to help debug
+        await this.takeScreenshot('login-status-unknown');
         return { success: false, error: 'Login failed - could not verify logged in state' };
       }
     } catch (error: any) {
