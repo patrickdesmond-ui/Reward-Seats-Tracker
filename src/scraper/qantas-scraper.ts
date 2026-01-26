@@ -62,21 +62,12 @@ export class QantasScraper {
       timezoneId: 'Australia/Sydney',
     });
 
-    // Add stealth scripts
-    await this.context.addInitScript(() => {
-      // Hide webdriver
+    // Add stealth scripts (runs in browser context)
+    await this.context.addInitScript(`
       Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
-
-      // Mock plugins
-      Object.defineProperty(navigator, 'plugins', {
-        get: () => [1, 2, 3, 4, 5],
-      });
-
-      // Mock languages
-      Object.defineProperty(navigator, 'languages', {
-        get: () => ['en-AU', 'en-US', 'en'],
-      });
-    });
+      Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3, 4, 5] });
+      Object.defineProperty(navigator, 'languages', { get: () => ['en-AU', 'en-US', 'en'] });
+    `);
 
     this.page = await this.context.newPage();
   }
