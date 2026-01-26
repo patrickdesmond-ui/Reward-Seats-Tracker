@@ -68,14 +68,16 @@ export interface SearchRun {
 
 // Settings
 export interface Settings {
-  qantasUsername: string;
-  qantasPassword: string;
+  qantasFFNumber: string;
+  qantasLastName: string;
+  qantasPin: string;
   emailEnabled: boolean;
   emailTo: string;
   smtpHost: string;
   smtpPort: number;
   smtpUser: string;
   smtpPass: string;
+  resendApiKey: string;  // Alternative to SMTP
   scheduleEnabled: boolean;
   scheduleIntervalHours: number;
   headlessMode: boolean;

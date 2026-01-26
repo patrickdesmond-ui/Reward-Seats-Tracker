@@ -123,7 +123,7 @@ export class QantasScraper {
   }
 
   /**
-   * Log into Qantas Frequent Flyer.
+   * Log into Qantas Frequent Flyer using FF number, last name, and PIN.
    */
   async login(): Promise<{ success: boolean; error?: string }> {
     if (!this.page) {
@@ -132,8 +132,8 @@ export class QantasScraper {
 
     const settings = getSettings();
 
-    if (!settings.qantasUsername || !settings.qantasPassword) {
-      return { success: false, error: 'Qantas credentials not configured' };
+    if (!settings.qantasFFNumber || !settings.qantasLastName || !settings.qantasPin) {
+      return { success: false, error: 'Qantas credentials not configured (need FF number, last name, and PIN)' };
     }
 
     try {
@@ -159,25 +159,34 @@ export class QantasScraper {
       await loginButton.click();
       await this.humanDelay();
 
-      // Wait for login form
+      // Wait for login form - Qantas uses FF number + last name + PIN
       console.log('Waiting for login form...');
-      await this.page!.waitForSelector('input[name="username"], input[type="text"][autocomplete="username"], #login-username', { timeout: 15000 });
+      await this.page!.waitForSelector('input[name="ffNumber"], input[name="memberNumber"], input[id*="member"], input[placeholder*="member" i]', { timeout: 15000 });
 
-      // Enter credentials
-      console.log('Entering credentials...');
-      const usernameInput = this.page!.locator('input[name="username"], input[type="text"][autocomplete="username"], #login-username').first();
-      await usernameInput.fill('');
-      await this.humanType('input[name="username"], input[type="text"][autocomplete="username"], #login-username', settings.qantasUsername);
+      // Enter FF Number
+      console.log('Entering FF number...');
+      const ffInput = this.page!.locator('input[name="ffNumber"], input[name="memberNumber"], input[id*="member"], input[placeholder*="member" i]').first();
+      await ffInput.fill('');
+      await this.humanType('input[name="ffNumber"], input[name="memberNumber"], input[id*="member"], input[placeholder*="member" i]', settings.qantasFFNumber);
       await this.humanDelay(500, 1000);
 
-      const passwordInput = this.page!.locator('input[name="password"], input[type="password"], #login-password').first();
-      await passwordInput.fill('');
-      await this.humanType('input[name="password"], input[type="password"], #login-password', settings.qantasPassword);
+      // Enter Last Name
+      console.log('Entering last name...');
+      const lastNameInput = this.page!.locator('input[name="lastName"], input[name="surname"], input[id*="lastName"], input[id*="surname"], input[placeholder*="last name" i], input[placeholder*="surname" i]').first();
+      await lastNameInput.fill('');
+      await this.humanType('input[name="lastName"], input[name="surname"], input[id*="lastName"], input[id*="surname"], input[placeholder*="last name" i], input[placeholder*="surname" i]', settings.qantasLastName);
+      await this.humanDelay(500, 1000);
+
+      // Enter PIN
+      console.log('Entering PIN...');
+      const pinInput = this.page!.locator('input[name="pin"], input[type="password"], input[id*="pin"], input[placeholder*="pin" i]').first();
+      await pinInput.fill('');
+      await this.humanType('input[name="pin"], input[type="password"], input[id*="pin"], input[placeholder*="pin" i]', settings.qantasPin);
       await this.humanDelay(500, 1000);
 
       // Submit login
       console.log('Submitting login...');
-      const submitButton = this.page!.locator('button[type="submit"], button:has-text("Log in")').first();
+      const submitButton = this.page!.locator('button[type="submit"], button:has-text("Log in"), button:has-text("Sign in")').first();
       await submitButton.click();
 
       // Wait for login to complete
@@ -185,13 +194,13 @@ export class QantasScraper {
 
       // Check if logged in by looking for member-specific elements
       try {
-        await this.page!.waitForSelector('[data-testid="header-user-menu"], .logged-in-indicator, :has-text("My account")', { timeout: 15000 });
+        await this.page!.waitForSelector('[data-testid="header-user-menu"], .logged-in-indicator, :has-text("My account"), :has-text("Points balance")', { timeout: 15000 });
         console.log('Login successful!');
         this.isLoggedIn = true;
         return { success: true };
       } catch {
         // Check for error messages
-        const errorElement = this.page!.locator('.error-message, .alert-error, [role="alert"]').first();
+        const errorElement = this.page!.locator('.error-message, .alert-error, [role="alert"], .error, .invalid-feedback').first();
         if (await errorElement.isVisible({ timeout: 2000 })) {
           const errorText = await errorElement.textContent();
           return { success: false, error: errorText || 'Login failed' };

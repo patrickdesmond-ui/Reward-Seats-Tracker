@@ -1,5 +1,5 @@
 # Use Playwright's official image which has browsers pre-installed
-FROM mcr.microsoft.com/playwright:v1.45.0-focal
+FROM mcr.microsoft.com/playwright:v1.58.0-noble
 
 # Set working directory
 WORKDIR /app

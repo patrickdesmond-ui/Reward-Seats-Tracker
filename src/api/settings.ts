@@ -15,8 +15,9 @@ router.get('/', (req: Request, res: Response) => {
     // Mask sensitive fields
     const maskedSettings = {
       ...settings,
-      qantasPassword: settings.qantasPassword ? '********' : '',
+      qantasPin: settings.qantasPin ? '********' : '',
       smtpPass: settings.smtpPass ? '********' : '',
+      resendApiKey: settings.resendApiKey ? '********' : '',
     };
 
     const response: ApiResponse<typeof maskedSettings> = { success: true, data: maskedSettings };
@@ -33,11 +34,14 @@ router.put('/', (req: Request, res: Response) => {
     const updates: Partial<Settings> = req.body;
 
     // Don't update password fields if they contain the mask
-    if (updates.qantasPassword === '********') {
-      delete updates.qantasPassword;
+    if (updates.qantasPin === '********') {
+      delete updates.qantasPin;
     }
     if (updates.smtpPass === '********') {
       delete updates.smtpPass;
+    }
+    if (updates.resendApiKey === '********') {
+      delete updates.resendApiKey;
     }
 
     updateSettings(updates);
@@ -50,8 +54,9 @@ router.put('/', (req: Request, res: Response) => {
     const settings = getSettings();
     const maskedSettings = {
       ...settings,
-      qantasPassword: settings.qantasPassword ? '********' : '',
+      qantasPin: settings.qantasPin ? '********' : '',
       smtpPass: settings.smtpPass ? '********' : '',
+      resendApiKey: settings.resendApiKey ? '********' : '',
     };
 
     const response: ApiResponse<typeof maskedSettings> = { success: true, data: maskedSettings };

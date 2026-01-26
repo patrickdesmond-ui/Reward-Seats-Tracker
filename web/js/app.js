@@ -387,10 +387,12 @@ async function loadSettings() {
   }
 
   const settings = res.data;
-  document.getElementById('qantas-username').value = settings.qantasUsername || '';
-  document.getElementById('qantas-password').value = settings.qantasPassword || '';
+  document.getElementById('qantas-ff-number').value = settings.qantasFFNumber || '';
+  document.getElementById('qantas-last-name').value = settings.qantasLastName || '';
+  document.getElementById('qantas-pin').value = settings.qantasPin || '';
   document.getElementById('email-enabled').checked = settings.emailEnabled;
   document.getElementById('email-to').value = settings.emailTo || '';
+  document.getElementById('resend-api-key').value = settings.resendApiKey || '';
   document.getElementById('smtp-host').value = settings.smtpHost || '';
   document.getElementById('smtp-port').value = settings.smtpPort || '';
   document.getElementById('smtp-user').value = settings.smtpUser || '';
@@ -404,10 +406,12 @@ async function saveSettings(e) {
   e.preventDefault();
 
   const data = {
-    qantasUsername: document.getElementById('qantas-username').value,
-    qantasPassword: document.getElementById('qantas-password').value,
+    qantasFFNumber: document.getElementById('qantas-ff-number').value,
+    qantasLastName: document.getElementById('qantas-last-name').value,
+    qantasPin: document.getElementById('qantas-pin').value,
     emailEnabled: document.getElementById('email-enabled').checked,
     emailTo: document.getElementById('email-to').value,
+    resendApiKey: document.getElementById('resend-api-key').value,
     smtpHost: document.getElementById('smtp-host').value,
     smtpPort: parseInt(document.getElementById('smtp-port').value) || 587,
     smtpUser: document.getElementById('smtp-user').value,
