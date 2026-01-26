@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reward Seat Tracker</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div class="app">
+    <!-- Header -->
+    <header class="header">
+      <h1 class="logo">Reward Seat Tracker</h1>
+      <nav class="nav">
+        <a href="#dashboard" class="nav-link active" data-page="dashboard">Dashboard</a>
+        <a href="#routes" class="nav-link" data-page="routes">Routes</a>
+        <a href="#results" class="nav-link" data-page="results">Results</a>
+        <a href="#settings" class="nav-link" data-page="settings">Settings</a>
+      </nav>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main">
+      <!-- Dashboard Page -->
+      <section id="dashboard" class="page active">
+        <div class="page-header">
+          <h2>Dashboard</h2>
+          <button id="run-search-btn" class="btn btn-primary">
+            <span class="btn-icon">&#9654;</span> Run Search Now
+          </button>
+        </div>
+
+        <!-- Search Status -->
+        <div id="search-status" class="card status-card hidden">
+          <h3>Search in Progress</h3>
+          <div class="status-content">
+            <div class="status-spinner"></div>
+            <p id="status-message">Initializing...</p>
+            <div class="progress-bar">
+              <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <p id="status-detail" class="status-detail"></p>
+          </div>
+        </div>
+
+        <!-- Stats Cards -->
+        <div class="stats-grid">
+          <div class="card stat-card">
+            <div class="stat-value" id="stat-routes">0</div>
+            <div class="stat-label">Active Routes</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-value" id="stat-new">0</div>
+            <div class="stat-label">New Availability</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-value" id="stat-last-run">Never</div>
+            <div class="stat-label">Last Search</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-value" id="stat-next-run">-</div>
+            <div class="stat-label">Next Scheduled</div>
+          </div>
+        </div>
+
+        <!-- Recent Availability -->
+        <div class="card">
+          <h3>Recent New Availability</h3>
+          <div id="recent-availability" class="availability-list">
+            <p class="empty-state">No new availability found yet. Add some routes and run a search!</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Routes Page -->
+      <section id="routes" class="page">
+        <div class="page-header">
+          <h2>Route Queries</h2>
+          <button id="add-route-btn" class="btn btn-primary">
+            <span class="btn-icon">+</span> Add Route
+          </button>
+        </div>
+
+        <div id="routes-list" class="routes-list">
+          <p class="empty-state">No routes configured yet. Click "Add Route" to get started!</p>
+        </div>
+      </section>
+
+      <!-- Results Page -->
+      <section id="results" class="page">
+        <div class="page-header">
+          <h2>Search Results</h2>
+          <div class="filters">
+            <select id="filter-route" class="filter-select">
+              <option value="">All Routes</option>
+            </select>
+            <select id="filter-class" class="filter-select">
+              <option value="">All Classes</option>
+              <option value="economy">Economy</option>
+              <option value="premium_economy">Premium Economy</option>
+              <option value="business">Business</option>
+              <option value="first">First</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="results-table-container">
+          <table class="results-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Route</th>
+                <th>Flight</th>
+                <th>Airline</th>
+                <th>Class</th>
+                <th>Stops</th>
+                <th>Duration</th>
+                <th>Points</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="results-tbody">
+              <tr>
+                <td colspan="9" class="empty-state">No results yet. Run a search to see availability.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Settings Page -->
+      <section id="settings" class="page">
+        <h2>Settings</h2>
+
+        <form id="settings-form">
+          <!-- Qantas Login -->
+          <div class="card settings-section">
+            <h3>Qantas Login</h3>
+            <p class="settings-description">Enter your Qantas Frequent Flyer credentials to search for Platinum-only availability.</p>
+
+            <div class="form-group">
+              <label for="qantas-username">Frequent Flyer Number</label>
+              <input type="text" id="qantas-username" name="qantasUsername" placeholder="e.g., 12345678">
+            </div>
+
+            <div class="form-group">
+              <label for="qantas-password">Password</label>
+              <input type="password" id="qantas-password" name="qantasPassword" placeholder="Your Qantas password">
+            </div>
+
+            <button type="button" id="test-login-btn" class="btn btn-secondary">Test Login</button>
+            <span id="login-status" class="status-text"></span>
+          </div>
+
+          <!-- Email Notifications -->
+          <div class="card settings-section">
+            <h3>Email Notifications</h3>
+            <p class="settings-description">Configure email alerts for new reward seat availability.</p>
+
+            <div class="form-group checkbox-group">
+              <input type="checkbox" id="email-enabled" name="emailEnabled" checked>
+              <label for="email-enabled">Enable email notifications</label>
+            </div>
+
+            <div class="form-group">
+              <label for="email-to">Send alerts to</label>
+              <input type="email" id="email-to" name="emailTo" placeholder="your-email@example.com">
+            </div>
+
+            <div class="form-group">
+              <label for="smtp-host">SMTP Host</label>
+              <input type="text" id="smtp-host" name="smtpHost" placeholder="smtp.gmail.com">
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="smtp-port">SMTP Port</label>
+                <input type="number" id="smtp-port" name="smtpPort" placeholder="587">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="smtp-user">SMTP Username</label>
+              <input type="text" id="smtp-user" name="smtpUser" placeholder="your-email@gmail.com">
+            </div>
+
+            <div class="form-group">
+              <label for="smtp-pass">SMTP Password / App Password</label>
+              <input type="password" id="smtp-pass" name="smtpPass" placeholder="Your app password">
+            </div>
+
+            <button type="button" id="test-email-btn" class="btn btn-secondary">Send Test Email</button>
+            <span id="email-status" class="status-text"></span>
+          </div>
+
+          <!-- Schedule -->
+          <div class="card settings-section">
+            <h3>Search Schedule</h3>
+            <p class="settings-description">Configure automatic searches for reward availability.</p>
+
+            <div class="form-group checkbox-group">
+              <input type="checkbox" id="schedule-enabled" name="scheduleEnabled" checked>
+              <label for="schedule-enabled">Enable automatic searches</label>
+            </div>
+
+            <div class="form-group">
+              <label for="schedule-interval">Search every</label>
+              <div class="range-container">
+                <input type="range" id="schedule-interval" name="scheduleIntervalHours" min="6" max="12" value="8">
+                <span id="interval-value">8 hours</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Save Button -->
+          <div class="settings-actions">
+            <button type="submit" class="btn btn-primary btn-large">Save Settings</button>
+            <span id="save-status" class="status-text"></span>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <!-- Route Modal -->
+    <div id="route-modal" class="modal hidden">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 id="modal-title">Add New Route</h3>
+          <button class="modal-close">&times;</button>
+        </div>
+        <form id="route-form">
+          <input type="hidden" id="route-id" name="id">
+
+          <div class="form-group">
+            <label for="route-name">Name</label>
+            <input type="text" id="route-name" name="name" placeholder="e.g., June Trip to SF" required>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="route-origin">From</label>
+              <select id="route-origin" name="origin" required>
+                <option value="">Select origin...</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="route-destination">To</label>
+              <select id="route-destination" name="destination" required>
+                <option value="">Select destination...</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="route-date-start">Start Date</label>
+              <input type="date" id="route-date-start" name="dateStart" required>
+            </div>
+            <div class="form-group">
+              <label for="route-date-end">End Date</label>
+              <input type="date" id="route-date-end" name="dateEnd" required>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Cabin Classes</label>
+            <div class="checkbox-grid">
+              <div class="checkbox-item">
+                <input type="checkbox" id="cabin-economy" name="cabinEconomy">
+                <label for="cabin-economy">Economy</label>
+              </div>
+              <div class="checkbox-item">
+                <input type="checkbox" id="cabin-premium" name="cabinPremiumEconomy">
+                <label for="cabin-premium">Premium Economy</label>
+              </div>
+              <div class="checkbox-item">
+                <input type="checkbox" id="cabin-business" name="cabinBusiness" checked>
+                <label for="cabin-business">Business</label>
+              </div>
+              <div class="checkbox-item">
+                <input type="checkbox" id="cabin-first" name="cabinFirst" checked>
+                <label for="cabin-first">First</label>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group checkbox-group">
+            <input type="checkbox" id="route-direct" name="directOnly">
+            <label for="route-direct">Direct flights only</label>
+          </div>
+
+          <div class="form-group checkbox-group">
+            <input type="checkbox" id="route-enabled" name="enabled" checked>
+            <label for="route-enabled">Enabled</label>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary modal-cancel">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Route</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container"></div>
+  </div>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>
