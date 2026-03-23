@@ -1,584 +1,219 @@
-# Qantas Reward Seat Tracker - Implementation Plan
+# Qantas Reward Seat Tracker - Rewrite Plan
 
-## Overview
+## Context & Current State
 
-A personal tool to automatically monitor Qantas Classic Reward seat availability for a Platinum frequent flyer member. Features a simple web interface for easy configuration.
+The repo already has a fully built app (Express + Playwright + SQLite + vanilla JS frontend). However, the scraper (`src/scraper/qantas-scraper.ts`) uses **guessed selectors** for the Qantas standard flight search page — these almost certainly don't work against the real site.
 
-### What It Does
+The user wants to pivot to the **multi-city calendar approach**, which is the proven method for finding reward seat availability over a date range.
 
-1. **Web UI** at `localhost:3000` to configure routes, view results, and manage settings
-2. **Logs into Qantas.com** with your Platinum credentials (sees status-based availability)
-3. **Searches your configured routes** (2-4 queries for outbound/return trips)
-4. **Detects new availability** by comparing against previous scans
-5. **Sends email alerts** when new seats appear
-6. **Runs automatically** every 6-12 hours (configurable)
+## How the Qantas Multi-City Calendar Works
 
-## Architecture
+Based on research ([Point Hacks guide](https://www.pointhacks.com.au/qantas/reward-seat-calendar-view/), [Thrifty Traveler guide](https://thriftytraveler.com/guides/points/search-qantas-award-calendar/)):
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                        Reward Seat Tracker                       │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                  │
-│  ┌──────────────────────────────────────────────────────────┐   │
-│  │                      Web UI (localhost:3000)              │   │
-│  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐       │   │
-│  │  │ Route Setup │  │  Dashboard  │  │  Settings   │       │   │
-│  │  │             │  │             │  │             │       │   │
-│  │  │ - Add route │  │ - Results   │  │ - Email     │       │   │
-│  │  │ - Origin    │  │ - History   │  │ - Schedule  │       │   │
-│  │  │ - Dest      │  │ - Run now   │  │ - Qantas    │       │   │
-│  │  │ - Dates     │  │             │  │   login     │       │   │
-│  │  │ - Classes ☑ │  │             │  │             │       │   │
-│  │  └─────────────┘  └─────────────┘  └─────────────┘       │   │
-│  └──────────────────────────────────────────────────────────┘   │
-│                              │                                   │
-│                              ▼                                   │
-│  ┌──────────────┐    ┌──────────────┐    ┌──────────────┐       │
-│  │   Database   │◀───│   Backend    │───▶│   Scraper    │       │
-│  │   (SQLite)   │    │   (Express)  │    │  (Playwright)│       │
-│  │              │    │              │    │              │       │
-│  │ - Routes     │    │ - REST API   │    │ - Login      │       │
-│  │ - Results    │    │ - Scheduler  │    │ - Search     │       │
-│  │ - History    │    │ - Differ     │    │ - Parse      │       │
-│  └──────────────┘    └──────┬───────┘    └──────────────┘       │
-│                             │                                    │
-│                             ▼                                    │
-│                      ┌──────────────┐                           │
-│                      │   Notifier   │                           │
-│                      │   (Email)    │                           │
-│                      └──────────────┘                           │
-│                                                                  │
-└─────────────────────────────────────────────────────────────────┘
+1. Navigate to `https://www.qantas.com/au/en/book-a-trip/flights/multi-city.html` (or the newer `/en-au/book/flights/multi-city`)
+2. Log in (if not already)
+3. Toggle **"Book with Rewards"** (Classic Flight Rewards only)
+4. Enter origin/destination for Flight 1 (remove Flight 2/3 with the X button)
+5. Select a date, then tick **"Flexible with dates for all flights"**
+6. Set passenger count
+7. Click **"Search Flights"**
+8. Results appear as a **calendar view** showing ±14 days (28-day window) with colored ribbons indicating availability per cabin class
+9. Click into a specific day to see individual flight options with times, stops, and cabin availability
 
-Scheduler runs every 6-12 hours (configurable via UI)
-```
+## Technical Feasibility Assessment
 
-## Project Structure
+### Option A: Playwright Browser Automation (Recommended)
+**Feasibility: HIGH** — This is essentially what the current app already does, just with wrong selectors.
 
-```
-reward-seats-tracker/
-├── src/
-│   ├── server.ts                # Express server entry point
-│   ├── scraper/
-│   │   ├── qantas-scraper.ts    # Playwright automation for Qantas
-│   │   ├── login.ts             # Handle Qantas login flow
-│   │   ├── search.ts            # Perform reward searches
-│   │   └── parser.ts            # Parse search results
-│   ├── api/
-│   │   ├── routes.ts            # REST API for route management
-│   │   ├── results.ts           # REST API for search results
-│   │   └── settings.ts          # REST API for settings
-│   ├── database/
-│   │   ├── db.ts                # SQLite connection/setup
-│   │   ├── schema.ts            # Database schema
-│   │   └── queries.ts           # Database operations
-│   ├── scheduler/
-│   │   └── scheduler.ts         # Background job scheduler
-│   ├── diff/
-│   │   └── detector.ts          # Detect new availability
-│   ├── notifications/
-│   │   └── email.ts             # Email notifications
-│   └── types/
-│       └── index.ts             # TypeScript type definitions
-├── web/                         # Frontend UI
-│   ├── index.html               # Main HTML page
-│   ├── css/
-│   │   └── styles.css           # Styling
-│   └── js/
-│       ├── app.js               # Main application logic
-│       ├── routes.js            # Route management UI
-│       ├── results.js           # Results display
-│       └── settings.js          # Settings UI
-├── data/                        # SQLite database location
-├── logs/                        # Log files
-├── package.json
-├── tsconfig.json
-├── .env.example
-├── .gitignore
-└── README.md
-```
+**Pros:**
+- Already have working infrastructure (login, browser management, stealth, scheduling)
+- Multi-city calendar is a standard web form — no exotic interactions
+- Calendar view returns structured data (colored ribbons per day per class)
+- Single search gives 28 days of data — very efficient
+- Personal use = low request volume, unlikely to trigger anti-bot
+- Qantas Platinum login means you see the full availability picture
 
-## Technology Stack
+**Cons:**
+- Qantas may use Cloudflare/anti-bot (403 on direct fetch confirms some protection)
+- Selectors will need to be discovered via actual browser inspection
+- If Qantas updates their UI, selectors break
+- Playwright needs Chromium binary (~400MB in Docker)
 
-| Component | Technology | Rationale |
-|-----------|------------|-----------|
-| Language | TypeScript | Type safety, good Playwright support |
-| Backend | Express.js | Simple, well-documented REST API framework |
-| Frontend | Vanilla HTML/CSS/JS | No build step needed, simple and fast |
-| Browser Automation | Playwright | Better stealth than Puppeteer, handles modern sites well |
-| Database | SQLite | Simple, no external dependencies, portable |
-| Email | Nodemailer | Reliable, works with any SMTP (Gmail, SendGrid, etc.) |
-| Scheduling | node-cron | Built-in, no external dependencies |
+**Mitigation strategy:**
+- Use human-like delays (already implemented)
+- Use stealth settings (already implemented)
+- Screenshot-on-error for debugging selector changes
+- Keep search volume low (every 6-12 hours)
 
-## Web Interface
+### Option B: Qantas API Interception
+**Feasibility: MEDIUM** — Instead of parsing DOM, intercept the XHR/fetch calls the calendar makes.
 
-The web UI runs locally at `http://localhost:3000` and provides an easy way to manage everything.
+**Pros:**
+- More resilient to UI changes (API contracts change less often)
+- Faster — no need to wait for full page render
+- Structured JSON response instead of DOM parsing
 
-### Pages
+**Cons:**
+- Need to reverse-engineer the API endpoints and auth tokens
+- API may have additional anti-bot protections
+- Requires keeping auth cookies/tokens fresh
+- More complex to implement and debug
 
-#### 1. Dashboard (Home)
-- Overview of active route queries
-- Last scan time and next scheduled scan
-- Recent availability alerts
-- Quick "Run Now" button to trigger immediate scan
-- Scan status indicator (running/idle)
+### Option C: Third-party Service (seats.aero / seatfinder)
+**Feasibility: LOW for this use case** — These services index award availability but:
+- Don't support all routes/dates
+- May not show Platinum-specific availability
+- Cost money for alerts
+- Remove the personal control aspect
 
-#### 2. Routes Page
-- List of all configured route queries (2-4 at a time)
-- Add new route form:
-  - **Name**: Friendly name (e.g., "June Trip to SF")
-  - **Origin**: Airport dropdown/autocomplete (SYD, MEL, BNE, etc.)
-  - **Destination**: Airport dropdown/autocomplete (SFO, LAX, JFK, DFW, LHR, etc.)
-  - **Date Range**: Start and end date pickers
-  - **Cabin Classes**: Checkboxes for:
-    - [ ] Economy
-    - [ ] Premium Economy
-    - [x] Business
-    - [x] First
-  - **Direct flights only**: Checkbox
-  - **Enabled**: Toggle on/off
-- Edit/Delete existing routes
-- Duplicate route (for return legs)
+## Recommended Approach: Option A (Rewrite Scraper)
 
-#### 3. Results Page
-- Table of all found availability
-- Filters: by route, date range, cabin class, airline
-- Columns: Date, Flight, Route, Airline, Class, Stops, Duration, Points, Status (New/Seen)
-- Sort by date, points, duration
-- Mark as "interested" or "dismiss"
+Rewrite the scraper to use the multi-city calendar workflow. The existing app architecture is sound — only the scraper needs significant changes.
 
-#### 4. Settings Page
-- **Qantas Login**:
-  - Frequent Flyer number input
-  - Password input (stored securely)
-  - "Test Login" button
-- **Email Notifications**:
-  - Enable/disable toggle
-  - Email address to send alerts to
-  - SMTP settings (or use Gmail/SendGrid)
-  - "Send Test Email" button
-- **Schedule**:
-  - Interval slider (6-12 hours)
-  - Enable/disable automatic scanning
-- **Advanced**:
-  - Human delay settings
-  - Screenshot on error toggle
+### Implementation Plan
 
-### UI Wireframe - Routes Page
+#### Phase 1: Scraper Rewrite (`src/scraper/qantas-scraper.ts`)
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│  Reward Seat Tracker          [Dashboard] [Routes] [Settings]   │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                  │
-│  Your Route Queries                              [+ Add Route]   │
-│  ─────────────────────────────────────────────────────────────  │
-│                                                                  │
-│  ┌─────────────────────────────────────────────────────────┐    │
-│  │ ✓ June Trip to SF                              [Edit ❙ X]│    │
-│  │   SYD → SFO  ·  Jun 1 - Jun 30, 2025                    │    │
-│  │   Business, First  ·  Any connections                    │    │
-│  └─────────────────────────────────────────────────────────┘    │
-│                                                                  │
-│  ┌─────────────────────────────────────────────────────────┐    │
-│  │ ✓ Return from LA                               [Edit ❙ X]│    │
-│  │   LAX → SYD  ·  Jun 20 - Jul 10, 2025                   │    │
-│  │   Business, First  ·  Direct only                        │    │
-│  └─────────────────────────────────────────────────────────┘    │
-│                                                                  │
-│  ┌─────────────────────────────────────────────────────────┐    │
-│  │ ○ September Europe (disabled)                  [Edit ❙ X]│    │
-│  │   SYD → LHR  ·  Sep 1 - Sep 30, 2025                    │    │
-│  │   Business  ·  Any connections                           │    │
-│  └─────────────────────────────────────────────────────────┘    │
-│                                                                  │
-└─────────────────────────────────────────────────────────────────┘
-```
+**Step 1: Login Flow** (mostly keep existing, refine selectors)
+- Navigate to Qantas login or use the multi-city page login prompt
+- Handle cookie consent
+- Enter FF number, last name, PIN
+- Verify login success (look for points balance or member name)
+- Add: retry logic, better error detection
 
-### UI Wireframe - Add/Edit Route Modal
+**Step 2: Multi-City Calendar Search** (new implementation)
+- Navigate to multi-city page
+- Remove extra flights (Flight 2, Flight 3) — click X buttons
+- Toggle "Book with Rewards"
+- Enter origin airport (type + select from dropdown)
+- Enter destination airport (type + select from dropdown)
+- Click date field, tick "Flexible with dates for all flights"
+- Select the target date
+- Click "Search Flights"
+- Wait for calendar view to load
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│  Add New Route Query                                       [X]   │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                  │
-│  Name:  [June Trip to SF________________________]               │
-│                                                                  │
-│  From:  [SYD - Sydney ▼]        To:  [SFO - San Francisco ▼]   │
-│                                                                  │
-│  Date Range:                                                     │
-│  Start: [📅 Jun 1, 2025]        End: [📅 Jun 30, 2025]         │
-│                                                                  │
-│  Cabin Classes:                                                  │
-│  [ ] Economy          [ ] Premium Economy                        │
-│  [x] Business         [x] First                                  │
-│                                                                  │
-│  [ ] Direct flights only                                         │
-│                                                                  │
-│  [x] Enabled                                                     │
-│                                                                  │
-│                                    [Cancel]  [Save Route]        │
-└─────────────────────────────────────────────────────────────────┘
-```
+**Step 3: Calendar Parsing** (new implementation)
+- Parse the 28-day calendar grid
+- For each day: extract availability ribbon colors per cabin class
+- Colors indicate: available (green/colored), unavailable (grey/empty), waitlist (yellow/orange)
+- Build a map of `date → { economy, premiumEconomy, business, first }` availability
 
-## Configuration
+**Step 4: Day Detail Drilling** (new implementation)
+- For days matching user criteria (class + availability), click into the day
+- Parse individual flight results:
+  - Flight number(s)
+  - Operating airline
+  - Departure/arrival times
+  - Duration
+  - Number of stops (for non-stop filter)
+  - Points required + taxes
+- Navigate back to calendar, repeat for next matching day
 
-All configuration is managed through the web UI and stored in the SQLite database. No manual config files needed!
+**Step 5: Result Filtering**
+- Apply user's cabin class filter (Business only, etc.)
+- Apply non-stop filter if enabled
+- Apply ±3 days toggle if enabled (expand target date by 3 days each side)
 
-### Environment Variables (.env) - Optional Overrides
+#### Phase 2: Route Configuration Updates
 
-```bash
-# Optional: Override default port
-PORT=3000
+**Update route model** to support new fields:
+- `flexibleDates: boolean` — ±3 days toggle
+- Keep existing: origin, destination, dateStart, dateEnd, cabinClasses, directOnly
 
-# Optional: For production email (otherwise configure via UI)
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your-email@gmail.com
-SMTP_PASS=your-app-password
-```
+**Update UI** (route creation/edit form):
+- Add ±3 days toggle
+- Clarify that a single date search covers a 28-day window via the calendar
 
-### Default Settings (configurable via UI)
+#### Phase 3: Results Display
 
-| Setting | Default | Description |
-|---------|---------|-------------|
-| Scan interval | 8 hours | How often to check for availability |
-| Human delay | 2-5 seconds | Random delay between actions |
-| Headless mode | On | Run browser invisibly |
-| Screenshots on error | On | Capture screen when errors occur |
+**Update results table** to show:
+- Date
+- Route (SYD → SFO)
+- Flight number(s)
+- Departure → Arrival times
+- Duration
+- Stops (Direct / 1 stop / etc.)
+- Cabin class
+- Points required
+- Taxes/fees
 
-## Database Schema
+**Calendar heat map** (nice-to-have):
+- Show availability as a calendar grid on the results page
+- Color-coded by class availability
 
-```sql
--- Route queries configured by user (2-4 at a time)
-CREATE TABLE routes (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL,                -- Friendly name: "June Trip to SF"
-    origin TEXT NOT NULL,              -- Airport code: "SYD"
-    destination TEXT NOT NULL,         -- Airport code: "SFO"
-    date_start DATE NOT NULL,          -- Start of date range
-    date_end DATE NOT NULL,            -- End of date range
-    cabin_economy BOOLEAN DEFAULT 0,
-    cabin_premium_economy BOOLEAN DEFAULT 0,
-    cabin_business BOOLEAN DEFAULT 1,
-    cabin_first BOOLEAN DEFAULT 1,
-    direct_only BOOLEAN DEFAULT 0,     -- Only show direct flights
-    enabled BOOLEAN DEFAULT 1,         -- Can disable without deleting
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
+#### Phase 4: Selector Discovery & Testing
 
--- Track individual flights with availability
-CREATE TABLE availability (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    route_id INTEGER REFERENCES routes(id),
-    search_id TEXT NOT NULL,           -- Groups results from same search run
-    searched_at DATETIME NOT NULL,
+This is the critical unknown. We need to:
+1. Run Playwright in headed mode against the real Qantas site
+2. Use DevTools to identify actual selectors for:
+   - "Book with Rewards" toggle
+   - Flight row add/remove buttons
+   - Airport input fields and dropdown
+   - "Flexible with dates" checkbox
+   - Search button
+   - Calendar day cells and availability ribbons
+   - Individual flight result cards
+3. Build robust selectors (prefer `data-testid`, `aria-label`, or structural selectors over fragile class names)
+4. Add screenshot checkpoints at each step for debugging
 
-    -- Flight details
-    flight_date DATE NOT NULL,
-    departure_time TEXT,
-    arrival_time TEXT,
-    flight_numbers TEXT,               -- e.g., "QF11" or "QF93,AA100"
-    operating_airlines TEXT,           -- e.g., "Qantas" or "Qantas,American"
-    is_direct BOOLEAN,
-    stops INTEGER DEFAULT 0,
-    duration_minutes INTEGER,
+### Key Selector Discovery Strategy
 
-    -- Availability
-    cabin_class TEXT NOT NULL,         -- economy, premium_economy, business, first
-    seats_available INTEGER,           -- Number of seats if shown
-    points_required INTEGER,           -- Points cost if shown
-    taxes_fees REAL,                   -- Taxes/fees if shown
+Since we can't fetch the page directly (403), the selectors need to be discovered at runtime. The approach:
 
-    -- For deduplication
-    availability_hash TEXT,            -- Hash of flight details for comparison
-    is_new BOOLEAN DEFAULT 1,          -- Flag for new availability
-
-    UNIQUE(search_id, flight_date, flight_numbers, cabin_class)
-);
-
--- Track search runs
-CREATE TABLE search_runs (
-    id TEXT PRIMARY KEY,               -- UUID
-    started_at DATETIME NOT NULL,
-    completed_at DATETIME,
-    status TEXT DEFAULT 'running',     -- running, completed, failed
-    routes_searched INTEGER DEFAULT 0,
-    new_availability_count INTEGER DEFAULT 0,
-    error_message TEXT
-);
-
--- Track sent notifications (prevent duplicates)
-CREATE TABLE notifications_sent (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    sent_at DATETIME NOT NULL,
-    availability_hash TEXT NOT NULL,
-    route_name TEXT,
-    flight_date DATE,
-
-    UNIQUE(availability_hash)
-);
-
--- App settings (key-value store)
-CREATE TABLE settings (
-    key TEXT PRIMARY KEY,
-    value TEXT,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-
--- Default settings
-INSERT INTO settings (key, value) VALUES
-    ('qantas_username', ''),
-    ('qantas_password_encrypted', ''),
-    ('email_enabled', 'true'),
-    ('email_to', ''),
-    ('smtp_host', 'smtp.gmail.com'),
-    ('smtp_port', '587'),
-    ('smtp_user', ''),
-    ('smtp_pass_encrypted', ''),
-    ('schedule_enabled', 'true'),
-    ('schedule_interval_hours', '8'),
-    ('headless_mode', 'true'),
-    ('human_delay_min', '2000'),
-    ('human_delay_max', '5000');
-
--- Indexes for common queries
-CREATE INDEX idx_availability_date ON availability(flight_date);
-CREATE INDEX idx_availability_route ON availability(route_id);
-CREATE INDEX idx_availability_hash ON availability(availability_hash);
-CREATE INDEX idx_availability_new ON availability(is_new);
-CREATE INDEX idx_notifications_hash ON notifications_sent(availability_hash);
-```
-
-## Scraper Design
-
-### Login Flow
-
-1. Navigate to qantas.com/au/en.html
-2. Click "Log in" button
-3. Wait for login modal/page
-4. Enter FF number and password
-5. Handle potential 2FA (manual intervention may be needed first time)
-6. Verify logged in state (check for member name/status)
-7. Store session cookies for reuse within same run
-
-### Search Flow
-
-1. Navigate to reward booking page
-2. Select "Use points - Classic Reward"
-3. Enter origin and destination
-4. Select date (will show ±14 day window)
-5. Select cabin class filter
-6. Wait for results to load
-7. Parse all available flights
-8. Handle pagination if present
-9. Repeat for each route/date combination
-
-### Anti-Detection Measures
+1. **Initial run with screenshots**: Navigate to each step, screenshot, log all visible elements
+2. **Fallback selector chains**: Try multiple selector strategies per element (ID → aria-label → text content → structural position)
+3. **Self-documenting**: Log which selector matched at each step
+4. **Easy update path**: Keep all selectors in a single config object so they can be updated without code changes
 
 ```typescript
-// Stealth configuration
-const browser = await playwright.chromium.launch({
-  headless: true,
-  args: [
-    '--disable-blink-features=AutomationControlled',
-    '--disable-dev-shm-usage',
-    '--no-sandbox',
-  ],
-});
-
-// Human-like behavior
-async function humanDelay(min = 2000, max = 5000) {
-  const delay = Math.random() * (max - min) + min;
-  await page.waitForTimeout(delay);
-}
-
-// Randomized mouse movements
-async function humanClick(selector: string) {
-  const element = await page.locator(selector);
-  await element.hover();
-  await humanDelay(100, 300);
-  await element.click();
-}
-
-// Realistic typing
-async function humanType(selector: string, text: string) {
-  const element = await page.locator(selector);
-  for (const char of text) {
-    await element.type(char, { delay: Math.random() * 100 + 50 });
-  }
-}
+const SELECTORS = {
+  login: {
+    ffNumber: ['#ff-number', 'input[name="ffNumber"]', 'input[type="text"]:first-of-type'],
+    lastName: ['#last-name', 'input[name="lastName"]', 'input[type="text"]:nth-of-type(2)'],
+    pin: ['#pin', 'input[type="password"]'],
+    submit: ['button[type="submit"]', 'button:has-text("Log in")'],
+  },
+  multiCity: {
+    bookWithRewards: ['[data-testid="rewards-toggle"]', 'label:has-text("Book with Rewards")', '#rewards-toggle'],
+    removeFlight: ['button:has-text("Remove")', '.remove-flight', '[aria-label="Remove flight"]'],
+    origin: ['input[placeholder*="From"]', '[data-testid="origin"]', '#origin'],
+    destination: ['input[placeholder*="To"]', '[data-testid="destination"]', '#destination'],
+    flexibleDates: ['input[type="checkbox"]:near(:text("Flexible"))', 'label:has-text("Flexible with dates")'],
+    searchButton: ['button:has-text("Search")', '[data-testid="search-flights"]'],
+  },
+  calendar: {
+    dayCell: ['.calendar-day', '[data-testid="calendar-day"]', 'td.day'],
+    availabilityRibbon: ['.availability-ribbon', '.cabin-availability'],
+    dayButton: ['button.calendar-day', 'a.calendar-day'],
+  },
+  results: {
+    flightCard: ['.flight-result', '[data-testid="flight-card"]', '.flight-option'],
+    flightNumber: ['.flight-number', '[data-testid="flight-number"]'],
+    times: ['.departure-time', '.arrival-time'],
+    stops: ['.stops-count', ':text("Direct")', ':text("stop")'],
+    points: ['.points-required', '[data-testid="points"]'],
+    backToCalendar: ['button:has-text("Back")', 'a:has-text("Calendar")'],
+  },
+};
 ```
 
-### Error Handling
+### Risk Mitigation
 
-- **CAPTCHA detected**: Log error, send notification to user, pause for manual intervention
-- **Session expired**: Re-login automatically
-- **Element not found**: Screenshot, retry with backoff, then fail gracefully
-- **Rate limited**: Exponential backoff, extend delay between searches
-- **Network error**: Retry up to 3 times with backoff
+| Risk | Impact | Mitigation |
+|------|--------|------------|
+| Selectors wrong | Search fails | Fallback chains + screenshot debugging + selector config |
+| Anti-bot blocking | Can't access site | Human delays, stealth mode, low frequency, real browser profile |
+| CAPTCHA challenge | Login blocked | Manual first-time login to establish session, then cookie reuse |
+| Qantas UI redesign | Selectors break | Centralized selector config, screenshot monitoring |
+| Rate limiting | IP blocked | 6-12 hour intervals, single browser session per search batch |
 
-## Diff Detection Logic
+## Summary
 
-```typescript
-interface AvailabilityChange {
-  type: 'new' | 'removed' | 'changed';
-  flight: FlightAvailability;
-  previousState?: FlightAvailability;
-}
+The existing app architecture is solid. The main work is **rewriting the scraper** to use the multi-city calendar workflow with proper selectors. The biggest unknown is the exact selectors, which need to be discovered via headed browser inspection. Everything else (database, API, UI, scheduling, notifications) is already built and mostly just needs minor updates.
 
-function detectChanges(
-  current: FlightAvailability[],
-  previous: FlightAvailability[]
-): AvailabilityChange[] {
-  const changes: AvailabilityChange[] = [];
-
-  const prevMap = new Map(previous.map(f => [f.hash, f]));
-  const currMap = new Map(current.map(f => [f.hash, f]));
-
-  // Find new availability
-  for (const [hash, flight] of currMap) {
-    if (!prevMap.has(hash)) {
-      changes.push({ type: 'new', flight });
-    }
-  }
-
-  // Find removed availability (optional, for logging)
-  for (const [hash, flight] of prevMap) {
-    if (!currMap.has(hash)) {
-      changes.push({ type: 'removed', flight });
-    }
-  }
-
-  return changes;
-}
-```
-
-## Email Notification Format
-
-```
-Subject: New Reward Seats Found: SYD → SFO
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-  NEW BUSINESS CLASS AVAILABILITY
-
-  Route:     Sydney (SYD) → San Francisco (SFO)
-  Query:     "June Trip to SF"
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-  ✈ Sun, June 15, 2025
-    QF73 - Qantas
-    Departs 11:50 AM → Arrives 8:30 AM (same day)
-    Duration: 13h 40m · Direct flight
-    Business Class
-    144,600 points + $198.50 taxes
-
-  ✈ Mon, June 16, 2025
-    AA73 / QF8420 - American Airlines
-    Departs 9:00 PM → Arrives 6:45 PM (+1 day)
-    Duration: 18h 45m · 1 stop (LAX)
-    Business Class
-    144,600 points + $245.00 taxes
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-  Book now: https://www.qantas.com/au/en/book-a-trip/flights.html
-
-  ⚠️  Reward seats can disappear quickly!
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-This alert was sent by your Reward Seat Tracker.
-View all results: http://localhost:3000/results
-```
-
-## Running the Tracker
-
-### Quick Start
-
-```bash
-# Install dependencies
-npm install
-
-# Install Playwright browsers
-npx playwright install chromium
-
-# Start the server (includes web UI and scheduler)
-npm start
-```
-
-Then open `http://localhost:3000` in your browser.
-
-### First-Time Setup (via Web UI)
-
-1. Go to **Settings** tab
-2. Enter your Qantas Frequent Flyer number and password
-3. Click "Test Login" to verify credentials work
-4. Configure your email settings (Gmail works great with app passwords)
-5. Click "Send Test Email" to verify
-6. Go to **Routes** tab
-7. Click "+ Add Route" and configure your first search
-8. The scheduler will automatically run based on your interval setting
-
-### Manual Scan
-
-From the Dashboard, click the **"Run Now"** button to trigger an immediate scan of all enabled routes.
-
-### Running in Background (Production)
-
-```bash
-# Using PM2 (recommended)
-npm install -g pm2
-pm2 start npm --name "reward-tracker" -- start
-pm2 save
-
-# Or using systemd (Linux)
-# See systemd service file in docs/
-
-# Or using Docker
-docker build -t reward-tracker .
-docker run -d -p 3000:3000 -v ./data:/app/data reward-tracker
-```
-
-### Docker (Optional)
-
-```dockerfile
-FROM mcr.microsoft.com/playwright:v1.40.0-focal
-
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci
-COPY . .
-RUN npm run build
-
-EXPOSE 3000
-CMD ["npm", "start"]
-```
-
-## Security Considerations
-
-1. **Credentials**: Stored in .env file, never committed to git
-2. **Database**: Local SQLite, contains no sensitive data
-3. **Sessions**: Not persisted between runs (fresh login each time)
-4. **Logs**: Sanitized to not include credentials
-5. **Screenshots**: Stored locally, may contain account info
-
-## Limitations & Known Issues
-
-1. **2FA**: If Qantas prompts for 2FA, manual intervention required the first time
-2. **Site changes**: Qantas UI updates may break selectors (will need maintenance)
-3. **Rate limiting**: If Qantas blocks requests, you may need to wait or reduce frequency
-4. **Local only**: Web UI only accessible on your local machine (localhost)
-5. **Single user**: Designed for personal use only
-
-## Future Enhancements (Not in Initial Scope)
-
-- Availability trend charts over time
-- Points price tracking/alerts
-- Mobile-responsive UI improvements
-- Proxy rotation for increased reliability
-- Integration with seats.aero for hybrid monitoring
-- Browser extension to speed up booking
+### Estimated Scope
+- **Scraper rewrite**: Major — new search flow, calendar parsing, day drilling
+- **Route model update**: Minor — add flexibleDates field
+- **UI updates**: Minor — add toggle, update results table
+- **Database migration**: Minor — add column
+- **Testing**: Manual against real Qantas site (can't unit test selector-dependent code)
